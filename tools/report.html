@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PageLab · Memory replay</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f4f0;color:#18323b;font:16px/1.48 "Segoe UI",sans-serif}
+main,header div{max-width:1050px;margin:auto;padding:0 24px}
+header{background:#123340;color:white;padding:19px 0}
+header div,.line,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header strong{font-size:23px;letter-spacing:-1px}
+strong i{display:inline-block;width:10px;height:18px;background:#93dfc1;box-shadow:inset 0 -6px #439780;margin-right:3px}
+strong i:first-child{height:12px}
+strong i+i+i{height:22px;margin-right:10px}
+label,small,header span,.tag{font:bold 12px/1.4 Consolas,monospace;letter-spacing:1px;text-transform:uppercase}
+header span{color:#b4ded8}
+h1{font:normal clamp(30px,4vw,46px)/1.12 Georgia,serif;letter-spacing:-1px;margin:29px 0 9px}
+h2{font-size:20px;letter-spacing:-.4px;margin:0}
+p{margin:6px 0;color:#47616a}
+section{background:white;border:1px solid #d5deda;border-radius:13px;padding:21px 25px;margin:21px 0}
+button,select{background:#fff;color:#163844;cursor:pointer;font:600 15px "Segoe UI",sans-serif;border:1px solid #bfd0cd;border-radius:6px;padding:6px 12px}
+button:hover,select:hover{background:#eef7f4}
+button:disabled{opacity:.42;cursor:default}
+button[aria-pressed=true]{background:#153c48;color:white;border-color:#153c48}
+select{margin-left:6px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;margin:14px 0 8px;font-variant-numeric:tabular-nums}
+td,th{text-align:center;padding:6px 5px}
+th:first-child{text-align:left}
+th{font-size:14px}
+thead th{color:#537078;font-weight:500}
+td{font:600 16px Consolas,monospace}
+#sweep{table-layout:fixed;min-width:480px}
+#sweep th:first-child{width:88px}
+#sweep button{width:100%;padding:5px;border:0}
+#sweep td{border:3px solid white;background:#f0f4f3;border-radius:6px}
+#sweep .rise{background:#ffe1d2;color:#973b13}
+#sweep .chosen{box-shadow:inset 0 -3px #1e8978}
+#note{font-size:14px}
+#strip{display:flex;gap:5px;overflow:auto;padding:12px 0 8px}
+#strip button{flex:1;min-width:max-content;font:600 16px Consolas,monospace;min-height:41px}
+#strip .past{background:#e9f4ee}
+#strip .past[aria-pressed=true]{background:#153c48}
+nav{gap:5px}
+#state{min-width:560px}
+#state td{border-top:1px solid #e2eae9;padding:10px 4px;font-size:14px}
+#state th{width:85px}
+#state td:nth-last-child(-n+3){width:90px}
+.slot{display:inline-block;padding:7px 8px;margin:2px;background:#eff3f2;border-radius:5px;min-width:37px}
+.fault{color:#953910;background:#ffe1d2}
+.hit{color:#126252;background:#ccf2df}
+.tag{display:inline-block;padding:4px 8px;border-radius:5px}
+footer{padding:0 0 30px;font-size:14px}
+footer b{color:#18323b}
+@media(max-width:620px){main,header div{padding:0 12px}section{padding:15px 12px}header span{font-size:10px}}
+</style>
+<header><div><strong><i></i><i></i><i></i>PageLab</strong><span>Virtual memory / Trace replay</span></div></header>
+<main>
+<h1 id="title"></h1>
+<p id="intro"></p>
+<section>
+<div class="line"><h2>Page faults by memory size</h2><small id="size"></small></div>
+<div class="scroll"><table id="sweep" aria-label="Total faults by policy and frame count"></table></div>
+<p id="note"></p>
+</section>
+<section>
+<div class="line"><h2>Inside the frames</h2>
+<nav><label>Frames<select id="frames"></select></label>
+<button id="prev" aria-label="Previous step">←</button><button id="next" aria-label="Next step">→</button></nav></div>
+<div id="strip" aria-label="Page reference sequence"></div>
+<p id="where" aria-live="polite"></p>
+<div class="scroll"><table id="state" aria-label="Frame contents after this reference"></table></div>
+<p id="note2">A hit finds the page in memory. A fault loads it into the highlighted slot. Full memory requires an eviction.</p>
+</section>
+<footer><p><b>FIFO</b> removes the oldest arrival. <b>LRU</b> removes the least recently used page. <b>Clock</b> gives recently touched pages a second chance. <b>OPT</b> knows the future and serves as a lower bound on total faults.</p>
+<p>All policies start empty. Each slot holds one page. Counts come from the C++ simulator and measure this trace only.</p></footer>
+</main>
+<script>
+const runs = __EVENTS__;
+const get = id => document.getElementById(id);
+const policies = Object.keys(runs[1]), sizes = Object.keys(runs).map(Number);
+const pages = runs[1].FIFO.map(row => row[0]);
+const faults = rows => rows.reduce((n, row) => n + row[2], 0);
+const count = (k,p) => faults(runs[k][p]);
+const rising = (k,p) => k>1 && count(k,p)>count(k-1,p);
+const anomaly = sizes.find(k => policies.some(p => rising(k,p)));
+let k = anomaly || 3, step = pages.length-1;
+get('title').textContent = anomaly ? 'When more memory causes more faults' : 'How many frames does this trace need?';
+if(anomaly){
+  const names = policies.filter(p=>rising(k,p));
+  get('intro').textContent = 'With '+(k-1)+' frames, '+names[0]+' records '+count(k-1,names[0])+
+    ' faults. With '+k+', it records '+count(k,names[0])+'. This increase is called Belady’s anomaly.';
+}else{
+  get('intro').textContent = 'Compare the same sequence under four replacement policies. No increase in faults appears in this range.';
+}
+get('size').textContent = pages.length+' references · '+new Set(pages).size+' distinct pages';
+get('note').textContent = 'Select a frame count to replay it below.'+(anomaly?' Orange cells mark increases over the previous column.':'');
+get('frames').innerHTML = sizes.map(n=>'<option>'+n+'</option>').join('');
+get('frames').onchange = e => select(+e.target.value);
+get('prev').onclick = () => move(step-1);
+get('next').onclick = () => move(step+1);
+function select(n){
+  k=n;
+  get('frames').value=k;
+  get('sweep').innerHTML = '<thead><tr><th>Frames</th>'+sizes.map(m=>
+    '<th><button aria-pressed="'+(m===k)+'" onclick="select('+m+')">'+m+'</button></th>').join('')+
+    '</tr></thead><tbody>'+policies.map(p=>'<tr><th>'+p+'</th>'+sizes.map(m=>
+    '<td class="'+(rising(m,p)?'rise ':'')+(k===m?'chosen':'')+'">'+count(m,p)+'</td>').join('')+'</tr>').join('')+'</tbody>';
+  move(step);
+}
+pages.forEach((page,i)=>{
+  const b=document.createElement('button');
+  b.textContent=page;
+  b.setAttribute('aria-label','Step '+(i+1)+', page '+page);
+  b.onclick=()=>move(i);
+  get('strip').append(b);
+});
+function move(i){
+  step=i;
+  get('prev').disabled=i===0;
+  get('next').disabled=i===pages.length-1;
+  const strip=get('strip');
+  Array.from(strip.children).forEach((b,j)=>{
+    b.className=j<i?'past':'';
+    b.setAttribute('aria-pressed',i===j);
+  });
+  const b=strip.children[i];
+  strip.scrollLeft+=b.getBoundingClientRect().left-strip.getBoundingClientRect().left-(strip.clientWidth-b.clientWidth)/2;
+  get('where').textContent='Step '+(i+1)+' of '+pages.length+'  ·  Page '+pages[i]+' requested. Select any page above to jump to that step.';
+  get('state').innerHTML='<thead><tr><th>Policy</th><th>Slots after access</th><th>Result</th><th>Evicted</th><th>Faults so far</th></tr></thead><tbody>'+
+    policies.map(p=>{
+      const events=runs[k][p].slice(0,i+1), slots=Array(k).fill('·');
+      events.forEach(([page,slot])=>slots[slot]=page);
+      const [,index,miss,old]=events[i], status=miss?'fault':'hit';
+      const cells=slots.map((v,j)=>'<span class="slot '+(j===index?status:'')+'">'+v+'</span>').join('');
+      return '<tr><th>'+p+'</th><td>'+cells+'</td><td><span class="tag '+status+'">'+status+'</span></td><td>'+(old??'—')+'</td><td>'+faults(events)+'</td></tr>';
+    }).join('')+'</tbody>';
+}
+select(k);
+</script>
+</html>
