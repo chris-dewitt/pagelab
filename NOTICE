@@ -1,0 +1,11 @@
+PageLab
+Copyright 2026 Christopher Noxon DeWitt
+
+Licensed under the Apache License, Version 2.0. See LICENSE for the full text.
+
+PageLab is a page-replacement simulator written for study. It links no
+third-party libraries; the build requires a C++17 compiler, CMake, and a Python
+3.9 or newer interpreter for the trace tooling, each used as a tool rather than
+redistributed here.
+
+No trademark rights are granted by the Apache License 2.0.
