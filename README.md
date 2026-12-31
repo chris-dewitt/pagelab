@@ -71,3 +71,7 @@ This is a trace-driven model of a single address space with equal-size pages and
 1. Introduce reads and writes, track dirty pages and compare writebacks alongside fault counts.
 2. Run controlled scans and looping workloads at different working-set sizes to locate where Clock diverges from LRU.
 3. Add a separate address-to-page trace converter and compare page sizes while holding total memory bytes fixed.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
